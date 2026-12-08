@@ -174,3 +174,84 @@ class TestDistrustedRoots(unittest.TestCase):
             assert label not in content
             # The first line of the PEM body identifies the certificate.
             assert body[:64] not in content, label
+
+
+# Root operated by e-commerce monitoring GmbH, removed from the bundle after
+# Mozilla's announcement of distrust (CVE-2024-39689, see
+# https://github.com/certifi/python-certifi/security/advisories/GHSA-248v-346w-9cwc
+# and https://groups.google.com/a/mozilla.org/g/dev-security-policy/c/XpknYMPO8dI).
+# Each entry is the SHA-256 fingerprint of the root and its base64 DER body.
+DISTRUSTED_GLOBALTRUST_ROOTS = {
+    "GLOBALTRUST 2020": (
+        "9a296a5182d1d451a2e37f439b74daafa267523329f90f9a0d2007c334e23c9a",
+        (
+            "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"
+            "qfrQA71yN2BWHzZ8vTmR9W0Nv3vXkg=="
+        ),
+    ),
+}
+
+
+class TestDistrustedGlobaltrustRoots(unittest.TestCase):
+    def _bundle_context(self) -> ssl.SSLContext:
+        # Load the bundle exactly the way TLS clients consume it.
+        return ssl.create_default_context(cafile=certifi.where())
+
+    def test_globaltrust_roots_are_not_trusted(self) -> None:
+        trusted = set(self._bundle_context().get_ca_certs(binary_form=True))
+        still_trusted = []
+        for label, (fingerprint, body) in DISTRUSTED_GLOBALTRUST_ROOTS.items():
+            der = base64.b64decode(body)
+            assert hashlib.sha256(der).hexdigest() == fingerprint, label
+            if der in trusted:
+                still_trusted.append(label)
+        assert still_trusted == [], (
+            "distrusted GLOBALTRUST roots in bundle: %s" % still_trusted
+        )
+
+    def test_no_e_commerce_monitoring_subject_is_trusted(self) -> None:
+        names = ("GLOBALTRUST", "e-commerce monitoring GmbH")
+        offending = []
+        for cert in self._bundle_context().get_ca_certs():
+            for rdn in cert["subject"]:
+                for key, value in rdn:
+                    if key in ("commonName", "organizationName") and any(
+                        name in value for name in names
+                    ):
+                        offending.append(value)
+        assert offending == [], offending
+
+    def test_globaltrust_roots_absent_from_contents(self) -> None:
+        content = certifi.contents()
+        for label, (_, body) in DISTRUSTED_GLOBALTRUST_ROOTS.items():
+            assert label not in content
+            # The first line of the PEM body identifies the certificate.
+            assert body[:64] not in content, label
