@@ -255,3 +255,85 @@ class TestDistrustedGlobaltrustRoots(unittest.TestCase):
             assert label not in content
             # The first line of the PEM body identifies the certificate.
             assert body[:64] not in content, label
+
+
+# Root operated by eMudhra whose G3 intermediates were revoked for CA
+# compromise, removed from the bundle (see
+# https://github.com/certifi/python-certifi/security/advisories/GHSA-6q48-6c7w-9gw2
+# and https://github.com/certifi/python-certifi/issues/439).
+# Each entry is the SHA-256 fingerprint of the root and its base64 DER body.
+DISTRUSTED_EMSIGN_ROOTS = {
+    "emSign ECC Root CA - G3": (
+        "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b",
+        (
+            "MIICTjCCAdOgAwIBAgIKPPYHqWhwDtqLhDAKBggqhkjOPQQDAzBrMQswCQYDVQQG"
+            "EwJJTjETMBEGA1UECxMKZW1TaWduIFBLSTElMCMGA1UEChMcZU11ZGhyYSBUZWNo"
+            "bm9sb2dpZXMgTGltaXRlZDEgMB4GA1UEAxMXZW1TaWduIEVDQyBSb290IENBIC0g"
+            "RzMwHhcNMTgwMjE4MTgzMDAwWhcNNDMwMjE4MTgzMDAwWjBrMQswCQYDVQQGEwJJ"
+            "TjETMBEGA1UECxMKZW1TaWduIFBLSTElMCMGA1UEChMcZU11ZGhyYSBUZWNobm9s"
+            "b2dpZXMgTGltaXRlZDEgMB4GA1UEAxMXZW1TaWduIEVDQyBSb290IENBIC0gRzMw"
+            "djAQBgcqhkjOPQIBBgUrgQQAIgNiAAQjpQy4LRL1KPOxst3iAhKAnjlfSU2fySU0"
+            "WXTsuwYc58Byr+iuL+FBVIcUqEqy6HyC5ltqtdyzdc6LBtCGI79G1Y4PPwT01xyS"
+            "fvalY8L1X44uT6EYGQIrMgqCZH0Wk9GjQjBAMB0GA1UdDgQWBBR8XQKEE9TMipuB"
+            "zhccLikenEhjQjAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAKBggq"
+            "hkjOPQQDAwNpADBmAjEAvvNhzwIQHWSVB7gYboiFBS+DCBeQyh+KTOgNG3qxrdWB"
+            "CUfvO6wIBHxcmbHtRwfSAjEAnbpV/KlK6O3t5nYBQnvI+GDZjVGLVTv7jHvrZQnD"
+            "+JbNR6iC8hZVdyR+EhCVBCyj"
+        ),
+    ),
+}
+
+# emSign roots outside the compromised G3 hierarchy stay in the bundle.
+UNAFFECTED_EMSIGN_ROOTS = (
+    "emSign Root CA - G1",
+    "emSign Root CA - C1",
+    "emSign ECC Root CA - C3",
+)
+
+
+class TestDistrustedEmSignRoots(unittest.TestCase):
+    def _bundle_context(self) -> ssl.SSLContext:
+        # Load the bundle exactly the way TLS clients consume it.
+        return ssl.create_default_context(cafile=certifi.where())
+
+    def test_emsign_g3_roots_are_not_trusted(self) -> None:
+        trusted = set(self._bundle_context().get_ca_certs(binary_form=True))
+        still_trusted = []
+        for label, (fingerprint, body) in DISTRUSTED_EMSIGN_ROOTS.items():
+            der = base64.b64decode(body)
+            assert hashlib.sha256(der).hexdigest() == fingerprint, label
+            if der in trusted:
+                still_trusted.append(label)
+        assert still_trusted == [], (
+            "distrusted emSign roots in bundle: %s" % still_trusted
+        )
+
+    def test_no_emsign_g3_subject_is_trusted(self) -> None:
+        offending = []
+        for cert in self._bundle_context().get_ca_certs():
+            for rdn in cert["subject"]:
+                for key, value in rdn:
+                    if key == "commonName" and value in DISTRUSTED_EMSIGN_ROOTS:
+                        offending.append(value)
+        assert offending == [], offending
+
+    def test_emsign_g3_roots_absent_from_contents(self) -> None:
+        content = certifi.contents()
+        for label, (_, body) in DISTRUSTED_EMSIGN_ROOTS.items():
+            assert label not in content
+            # The first line of the PEM body identifies the certificate.
+            assert body[:64] not in content, label
+
+    def test_unaffected_emsign_roots_still_trusted(self) -> None:
+        common_names = {
+            value
+            for cert in self._bundle_context().get_ca_certs()
+            for rdn in cert["subject"]
+            for key, value in rdn
+            if key == "commonName"
+        }
+        missing = [
+            label for label in UNAFFECTED_EMSIGN_ROOTS
+            if label not in common_names
+        ]
+        assert missing == [], missing
